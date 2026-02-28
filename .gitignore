@@ -1,0 +1,12 @@
+# Configuration files with secrets
+config.php
+
+# IDE files
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
