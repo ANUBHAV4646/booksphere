@@ -859,14 +859,49 @@
         // Check if user is logged in
         async function checkLoginStatus() {
             try {
-                const response = await fetch('includes/auth_api.php?action=check');
+                const response = await fetch('includes/auth_api.php?action=check', {
+                    credentials: 'include'  // Include sessionid cookie
+                });
                 const data = await response.json();
-                isUserLoggedIn = data.loggedIn || false;
+                
+                if (data.success && data.user) {
+                    isUserLoggedIn = true;
+                    // Update navbar
+                    const navButtons = document.getElementById('navButtons');
+                    if (navButtons) {
+                        const displayName = data.user.full_name || data.user.username || 'User';
+                        navButtons.innerHTML = `
+                            <div class="user-menu" style="display: flex; align-items: center; gap: 1rem;">
+                                <span style="color: var(--primary); font-weight: 500;">
+                                    <i class="fas fa-user-circle"></i> ${displayName}
+                                </span>
+                                <button onclick="logoutUser()" class="btn btn-ghost" style="padding: 0.5rem 1rem;">
+                                    <i class="fas fa-sign-out-alt"></i> Logout
+                                </button>
+                            </div>
+                        `;
+                    }
+                } else {
+                    isUserLoggedIn = false;
+                }
                 console.log('User logged in:', isUserLoggedIn);
             } catch (error) {
-                console.log('Auth check failed, using localStorage only');
+                console.log('Auth check failed');
                 isUserLoggedIn = false;
             }
+        }
+        
+        // Logout function
+        async function logoutUser() {
+            try {
+                await fetch('includes/auth_api.php?action=logout', {
+                    method: 'POST',
+                    credentials: 'include'
+                });
+            } catch (error) {
+                console.log('Logout error');
+            }
+            window.location.href = 'index.php';
         }
 
         // Save search to history for AI recommendations
@@ -907,6 +942,7 @@
                 try {
                     await fetch('includes/history_api.php', {
                         method: 'POST',
+                        credentials: 'include',  // Include sessionid cookie
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(searchEntry)
                     });
@@ -1178,6 +1214,5 @@
             booksGrid.innerHTML = sortedBooks.map(book => createBookCard(book)).join('');
         }
     </script>
-    <script src="includes/navbar_auth.js"></script>
 </body>
 </html>

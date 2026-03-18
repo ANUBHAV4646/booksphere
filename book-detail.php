@@ -1061,11 +1061,28 @@
         // Check authentication
         async function checkAuth() {
             try {
-                const response = await fetch('includes/auth_api.php?action=check');
+                const response = await fetch('includes/auth_api.php?action=check', {
+                    credentials: 'include'  // Include sessionid cookie
+                });
                 const data = await response.json();
                 if (data.success && data.user) {
                     isUserLoggedIn = true;
                     currentUser = data.user;
+                    // Update navbar
+                    const navButtons = document.getElementById('navButtons');
+                    if (navButtons) {
+                        const displayName = data.user.full_name || data.user.username || 'User';
+                        navButtons.innerHTML = `
+                            <div class="user-menu" style="display: flex; align-items: center; gap: 1rem;">
+                                <span style="color: var(--primary); font-weight: 500;">
+                                    <i class="fas fa-user-circle"></i> ${displayName}
+                                </span>
+                                <button onclick="logoutUser()" class="btn btn-ghost" style="padding: 0.5rem 1rem;">
+                                    <i class="fas fa-sign-out-alt"></i> Logout
+                                </button>
+                            </div>
+                        `;
+                    }
                     return true;
                 }
             } catch (error) {
@@ -1074,6 +1091,19 @@
             isUserLoggedIn = false;
             currentUser = null;
             return false;
+        }
+        
+        // Logout function
+        async function logoutUser() {
+            try {
+                await fetch('includes/auth_api.php?action=logout', {
+                    method: 'POST',
+                    credentials: 'include'
+                });
+            } catch (error) {
+                console.log('Logout error');
+            }
+            window.location.href = 'index.php';
         }
 
         // Get star rating HTML
@@ -1163,7 +1193,7 @@
                                 <a href="${infoLink || '#'}" target="_blank" class="btn btn-outline btn-lg">
                                     <i class="fas fa-external-link-alt"></i> View on Google Books
                                 </a>
-                                <button class="btn btn-outline" onclick="addToWishlist('${book.id}')">
+                                <button id="wishlist-btn" class="btn btn-outline" onclick="addToWishlist('${book.id}')">
                                     <i class="far fa-heart"></i> Add to Wishlist
                                 </button>
                             </div>
@@ -1380,7 +1410,9 @@
             
             // Try to load from database first
             try {
-                const response = await fetch(`includes/reviews_api.php?book_id=${bookId}`);
+                const response = await fetch(`includes/reviews_api.php?book_id=${bookId}`, {
+                    credentials: 'include'  // Include sessionid cookie
+                });
                 const data = await response.json();
                 if (data.success && data.reviews) {
                     allReviews = data.reviews.map(r => ({
@@ -1486,20 +1518,33 @@
                 try {
                     const response = await fetch('includes/reviews_api.php', {
                         method: 'POST',
+                        credentials: 'include',  // Include sessionid cookie
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             book_id: bookId,
-                            book_title: currentBookData?.title || 'Unknown',
-                            book_author: currentBookData?.authors || 'Unknown',
                             rating: rating,
                             review_text: text
                         })
                     });
-                    const data = await response.json();
+                    const text_response = await response.text();
+                    console.log('Review API Response Status:', response.status);
+                    console.log('Review API Response:', text_response);
+                    
+                    let data;
+                    try {
+                        data = JSON.parse(text_response);
+                    } catch (e) {
+                        throw new Error('Invalid response from server: ' + text_response);
+                    }
+                    
+                    if (!data.success && response.status !== 200) {
+                        throw new Error(data.error || `Server error (${response.status}): Failed to submit review`);
+                    }
                     if (!data.success) {
                         throw new Error(data.error || 'Failed to submit review');
                     }
                 } catch (error) {
+                    console.error('Review submission error:', error);
                     alert('Error: ' + error.message);
                     return;
                 }
@@ -1579,6 +1624,7 @@
                 try {
                     const response = await fetch('includes/wishlist_api.php', {
                         method: 'POST',
+                        credentials: 'include',  // Include sessionid cookie
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             book_id: currentBookData.id,
@@ -1614,12 +1660,14 @@
             }
 
             // Update button state
-            const btn = event.currentTarget;
-            btn.innerHTML = '<i class="fas fa-heart"></i> Added to Wishlist';
-            btn.classList.add('wishlisted');
-            btn.style.background = 'linear-gradient(135deg, #059669, #047857)';
-            btn.style.color = '#fff';
-            btn.style.borderColor = '#059669';
+            const btn = document.getElementById('wishlist-btn');
+            if (btn) {
+                btn.innerHTML = '<i class="fas fa-heart"></i> Added to Wishlist';
+                btn.classList.add('wishlisted');
+                btn.style.background = 'linear-gradient(135deg, #059669, #047857)';
+                btn.style.color = '#fff';
+                btn.style.borderColor = '#059669';
+            }
 
             alert('Book added to your wishlist!');
         }
@@ -1668,6 +1716,5 @@
             fetchBookDetails();
         });
     </script>
-    <script src="includes/navbar_auth.js"></script>
 </body>
 </html>

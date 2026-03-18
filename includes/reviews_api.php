@@ -5,9 +5,13 @@
  */
 
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE');
+
+// CORS headers - allow same-origin requests with credentials
+$origin = isset($_SERVER['HTTP_ORIGIN']) ? $_SERVER['HTTP_ORIGIN'] : 'http://localhost';
+header('Access-Control-Allow-Origin: ' . $origin);
+header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type');
+header('Access-Control-Allow-Credentials: true');
 
 require_once __DIR__ . '/db_config.php';
 
@@ -121,27 +125,31 @@ function handleGetReviews($pdo) {
  */
 function handleCreateReview($pdo) {
     if (!isLoggedIn()) {
+        error_log("Review submission failed: User not logged in. Session data: " . json_encode($_SESSION));
         http_response_code(401);
-        echo json_encode(['error' => 'Please log in to write a review']);
+        echo json_encode(['error' => 'Please log in to write a review', 'debug' => 'Not logged in']);
         return;
     }
     
     $input = json_decode(file_get_contents('php://input'), true);
     
     if (!$input || empty($input['book_id']) || !isset($input['rating'])) {
+        error_log("Review submission failed: Missing required fields. Input: " . json_encode($input));
         http_response_code(400);
-        echo json_encode(['error' => 'Book ID and rating are required']);
+        echo json_encode(['error' => 'Book ID and rating are required', 'debug' => 'Missing fields']);
         return;
     }
     
     $rating = floatval($input['rating']);
     if ($rating < 1 || $rating > 5) {
+        error_log("Review submission failed: Invalid rating: " . $rating);
         http_response_code(400);
-        echo json_encode(['error' => 'Rating must be between 1 and 5']);
+        echo json_encode(['error' => 'Rating must be between 1 and 5', 'debug' => 'Invalid rating']);
         return;
     }
     
     $userId = getCurrentUserId();
+    error_log("Review submission: User ID = " . $userId . ", Book ID = " . $input['book_id']);
     
     try {
         // Check if user already reviewed this book
@@ -149,26 +157,27 @@ function handleCreateReview($pdo) {
         $checkStmt->execute([$userId, $input['book_id']]);
         
         if ($checkStmt->fetch()) {
+            error_log("Review submission failed: User already reviewed this book");
             http_response_code(409);
             echo json_encode(['error' => 'You have already reviewed this book. Edit your existing review instead.']);
             return;
         }
         
         $stmt = $pdo->prepare("
-            INSERT INTO book_reviews (user_id, book_id, book_title, book_author, rating, review_text)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO book_reviews (user_id, book_id, rating, review_text)
+            VALUES (?, ?, ?, ?)
         ");
         
         $stmt->execute([
             $userId,
             $input['book_id'],
-            $input['book_title'] ?? 'Unknown Title',
-            $input['book_author'] ?? null,
             $rating,
             $input['review_text'] ?? null
         ]);
         
         $reviewId = $pdo->lastInsertId();
+        
+        error_log("Review submitted successfully. Review ID: " . $reviewId);
         
         echo json_encode([
             'success' => true,
@@ -177,9 +186,9 @@ function handleCreateReview($pdo) {
         ]);
         
     } catch (PDOException $e) {
-        error_log("Create review error: " . $e->getMessage());
+        error_log("Create review error: " . $e->getMessage() . " | Code: " . $e->getCode());
         http_response_code(500);
-        echo json_encode(['error' => 'Failed to submit review']);
+        echo json_encode(['error' => 'Failed to submit review', 'debug' => $e->getMessage()]);
     }
 }
 

@@ -1,3 +1,21 @@
+<?php
+// Include db_config first - it handles session configuration
+require_once __DIR__ . '/includes/db_config.php';
+
+// Prevent caching
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Cache-Control: post-check=0, pre-check=0', false);
+header('Pragma: no-cache');
+
+// Check if user is logged in
+if (!isset($_SESSION['user_id'])) {
+    header('Location: login.php');
+    exit();
+}
+// Get user data (we know they're logged in because PHP check passed)
+$user = getCurrentUser();
+$userName = $user ? ($user['full_name'] ?: $user['username']) : 'User';
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -795,7 +813,7 @@
             <p>Llama 3.3 70B analyzes your search history to curate book suggestions tailored just for you</p>
             <div style="margin-top: 1rem; display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-size: 0.9rem; color: var(--text-medium);">
                 <img src="https://groq.com/wp-content/uploads/2024/03/PBG-mark1-color.svg" alt="Groq" style="height: 20px; width: auto;" onerror="this.style.display='none'">
-                <span>Real AI recommendations using Groq LPU™ Inference</span>
+                <span>Real AI recommendations using Groq AI</span>
             </div>
         </section>
 
@@ -870,14 +888,50 @@
         // Check login status
         async function checkLoginStatus() {
             try {
-                const response = await fetch('includes/auth_api.php?action=check');
+                const response = await fetch('includes/auth_api.php?action=check', {
+                    credentials: 'include'  // Include sessionid cookie
+                });
                 const data = await response.json();
-                isUserLoggedIn = data.loggedIn || false;
-                return isUserLoggedIn;
+                
+                if (data.success && data.user) {
+                    isUserLoggedIn = true;
+                    // Update navbar
+                    const navButtons = document.getElementById('navButtons');
+                    if (navButtons) {
+                        const displayName = data.user.full_name || data.user.username || 'User';
+                        navButtons.innerHTML = `
+                            <div class="user-menu" style="display: flex; align-items: center; gap: 1rem;">
+                                <span style="color: var(--primary); font-weight: 500;">
+                                    <i class="fas fa-user-circle"></i> ${displayName}
+                                </span>
+                                <button onclick="logoutUser()" class="btn btn-ghost" style="padding: 0.5rem 1rem;">
+                                    <i class="fas fa-sign-out-alt"></i> Logout
+                                </button>
+                            </div>
+                        `;
+                    }
+                    return true;
+                } else {
+                    isUserLoggedIn = false;
+                    return false;
+                }
             } catch (error) {
                 isUserLoggedIn = false;
                 return false;
             }
+        }
+        
+        // Logout function
+        async function logoutUser() {
+            try {
+                await fetch('includes/auth_api.php?action=logout', {
+                    method: 'POST',
+                    credentials: 'include'
+                });
+            } catch (error) {
+                console.log('Logout error');
+            }
+            window.location.href = 'index.php';
         }
 
         // Get search history - from database if logged in, else localStorage
@@ -885,7 +939,9 @@
             // Try to get from database first if logged in
             if (isUserLoggedIn) {
                 try {
-                    const response = await fetch('includes/history_api.php');
+                    const response = await fetch('includes/history_api.php', {
+                        credentials: 'include'  // Include sessionid cookie
+                    });
                     const data = await response.json();
                     if (data.success && data.history && data.history.length > 0) {
                         console.log('%c📚 Using database history', 'color: #10b981;', `(${data.history.length} searches)`);
@@ -910,7 +966,10 @@
                 // Clear database if logged in
                 if (isUserLoggedIn) {
                     try {
-                        await fetch('includes/history_api.php', { method: 'DELETE' });
+                        await fetch('includes/history_api.php', { 
+                            method: 'DELETE',
+                            credentials: 'include'  // Include sessionid cookie
+                        });
                     } catch (error) {
                         console.log('Failed to clear database history');
                     }
@@ -1261,6 +1320,5 @@
         // Start
         document.addEventListener('DOMContentLoaded', init);
     </script>
-    <script src="includes/navbar_auth.js"></script>
 </body>
 </html>

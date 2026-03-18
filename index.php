@@ -1,4 +1,15 @@
-<!DOCTYPE html>
+<?php
+// Include db_config to handle session and get user data if logged in
+require_once __DIR__ . '/includes/db_config.php';
+
+// Set user data for navbar - available even if not logged in
+$isLoggedIn = isset($_SESSION['user_id']) && !empty($_SESSION['user_id']);
+$userName = '';
+if ($isLoggedIn) {
+    $user = getCurrentUser();
+    $userName = $user ? ($user['full_name'] ?: $user['username']) : 'User';
+}
+?><!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -1417,8 +1428,19 @@
             <li><a href="wishlist.php">Wishlist</a></li>
         </ul>
         <div class="nav-buttons" id="navButtons">
-            <a href="login.php" class="btn btn-ghost">Login</a>
-            <a href="signup.php" class="btn btn-primary">Get Started</a>
+            <?php if ($isLoggedIn): ?>
+                <div class="user-menu" style="display: flex; align-items: center; gap: 1rem;">
+                    <span style="color: var(--primary); font-weight: 500;">
+                        <i class="fas fa-user-circle"></i> <?php echo htmlspecialchars($userName); ?>
+                    </span>
+                    <button onclick="logoutUser()" class="btn btn-ghost" style="padding: 0.5rem 1rem;">
+                        <i class="fas fa-sign-out-alt"></i> Logout
+                    </button>
+                </div>
+            <?php else: ?>
+                <a href="login.php" class="btn btn-ghost">Login</a>
+                <a href="signup.php" class="btn btn-primary">Get Started</a>
+            <?php endif; ?>
         </div>
         <button class="mobile-menu-btn" onclick="toggleMobileMenu()">
             <i class="fas fa-bars"></i>
@@ -1771,41 +1793,28 @@
                 </a>
                 <p>Your AI-powered companion for discovering, reviewing, and exchanging books. Join our community of passionate readers today.</p>
                 <div class="social-links">
-                    <a href="#" class="social-link"><i class="fab fa-facebook-f"></i></a>
-                    <a href="#" class="social-link"><i class="fab fa-twitter"></i></a>
-                    <a href="#" class="social-link"><i class="fab fa-instagram"></i></a>
-                    <a href="#" class="social-link"><i class="fab fa-linkedin-in"></i></a>
-                    <a href="#" class="social-link"><i class="fab fa-github"></i></a>
+                    <a href="https://www.facebook.com" class="social-link" target="_blank"><i class="fab fa-facebook-f"></i></a>
+                    <a href="https://www.twitter.com" class="social-link" target="_blank"><i class="fab fa-twitter"></i></a>
+                    <a href="https://www.instagram.com" class="social-link" target="_blank"><i class="fab fa-instagram"></i></a>
                 </div>
             </div>
 
             <div class="footer-links">
                 <h4>Quick Links</h4>
                 <ul>
-                    <li><a href="#home">Home</a></li>
+                    <li><a href="index.php">Home</a></li>
                     <li><a href="search.php">Search Books</a></li>
                     <li><a href="exchange.php">Book Exchange</a></li>
-                    <li><a href="#ai">AI Features</a></li>
+                    <li><a href="recommendations.php">Recommendations</a></li>
+                    <li><a href="wishlist.php">My Wishlist</a></li>
+                    <li><a href="login.php">Login</a></li>
                 </ul>
             </div>
 
             <div class="footer-links">
-                <h4>Support</h4>
+                <h4>Contact</h4>
                 <ul>
-                    <li><a href="#">Help Center</a></li>
-                    <li><a href="#">FAQs</a></li>
-                    <li><a href="#">Contact Us</a></li>
-                    <li><a href="#">Report Issue</a></li>
-                </ul>
-            </div>
-
-            <div class="footer-links">
-                <h4>Legal</h4>
-                <ul>
-                    <li><a href="#">Privacy Policy</a></li>
-                    <li><a href="#">Terms of Service</a></li>
-                    <li><a href="#">Cookie Policy</a></li>
-                    <li><a href="#">Disclaimer</a></li>
+                    <li><a href="mailto:booksphere051@gmail.com"><i class="fas fa-envelope"></i> booksphere051@gmail.com</a></li>
                 </ul>
             </div>
         </div>
@@ -1823,21 +1832,44 @@
         // Check authentication and update navbar
         async function checkAuthAndUpdateNav() {
             try {
-                const response = await fetch('includes/auth_api.php?action=check');
+                const response = await fetch('includes/auth_api.php?action=check', {
+                    credentials: 'include'  // Include sessionid cookie
+                });
                 const data = await response.json();
+                
                 if (data.success && data.user) {
                     isUserLoggedIn = true;
                     currentUser = data.user;
-                    updateNavbar(true, data.user);
+                    // Update navbar
+                    const navButtons = document.getElementById('navButtons');
+                    if (navButtons) {
+                        const displayName = data.user.full_name || data.user.username || 'User';
+                        navButtons.innerHTML = `
+                            <div class="user-menu" style="display: flex; align-items: center; gap: 1rem;">
+                                <span style="color: var(--primary); font-weight: 500;">
+                                    <i class="fas fa-user-circle"></i> ${displayName}
+                                </span>
+                                <button onclick="logoutUser()" class="btn btn-ghost" style="padding: 0.5rem 1rem;">
+                                    <i class="fas fa-sign-out-alt"></i> Logout
+                                </button>
+                            </div>
+                        `;
+                    }
+                    console.log('✅ Logged in as:', data.user.username);
                     return true;
+                } else {
+                    isUserLoggedIn = false;
+                    currentUser = null;
+                    updateNavbar(false, null);
+                    return false;
                 }
             } catch (error) {
-                console.log('Auth check failed');
+                console.log('Auth check failed:', error);
+                isUserLoggedIn = false;
+                currentUser = null;
+                updateNavbar(false, null);
+                return false;
             }
-            isUserLoggedIn = false;
-            currentUser = null;
-            updateNavbar(false, null);
-            return false;
         }
 
         // Update navbar based on auth state
@@ -1869,14 +1901,25 @@
         // Logout function
         async function logout() {
             try {
-                await fetch('includes/auth_api.php?action=logout', { method: 'POST' });
+                await fetch('includes/auth_api.php?action=logout', { 
+                    method: 'POST',
+                    credentials: 'include',  // Include sessionid cookie
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
             } catch (error) {
-                console.log('Logout error');
+                console.log('Logout error:', error);
             }
             isUserLoggedIn = false;
             currentUser = null;
             updateNavbar(false, null);
             window.location.href = 'index.php';
+        }
+
+        // Alias for logout (used by navbar button)
+        async function logoutUser() {
+            await logout();
         }
 
         // Mobile Menu Toggle

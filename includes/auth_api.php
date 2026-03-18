@@ -4,12 +4,17 @@
  * Handles user login, signup, and session management
  */
 
-header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST');
-header('Access-Control-Allow-Headers: Content-Type');
-
+// Start session FIRST before any headers are sent
 require_once __DIR__ . '/db_config.php';
+
+header('Content-Type: application/json');
+
+// CORS headers - allow same-origin requests with credentials
+$origin = isset($_SERVER['HTTP_ORIGIN']) ? $_SERVER['HTTP_ORIGIN'] : 'http://localhost';
+header('Access-Control-Allow-Origin: ' . $origin);
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+header('Access-Control-Allow-Headers: Content-Type');
+header('Access-Control-Allow-Credentials: true');
 
 // Handle preflight requests
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -83,10 +88,11 @@ function handleLogin($pdo, $input) {
             return;
         }
         
-        // Set PHP session
+        // Set PHP session - CRITICAL: Must happen before any headers
         $_SESSION['user_id'] = $user['id'];
         $_SESSION['username'] = $user['username'];
         $_SESSION['email'] = $user['email'];
+        $_SESSION['full_name'] = $user['full_name'];
         
         // Store session in database for tracking
         $sessionToken = bin2hex(random_bytes(32));
@@ -101,19 +107,21 @@ function handleLogin($pdo, $input) {
         
         echo json_encode([
             'success' => true,
+            'loggedIn' => true,
             'user' => [
                 'id' => $user['id'],
                 'username' => $user['username'],
                 'email' => $user['email'],
-                'fullName' => $user['full_name']
+                'full_name' => $user['full_name']
             ],
-            'sessionToken' => $sessionToken
+            'sessionToken' => $sessionToken,
+            'sessionId' => session_id()
         ]);
         
     } catch (PDOException $e) {
         error_log("Login error: " . $e->getMessage());
         http_response_code(500);
-        echo json_encode(['error' => 'Login failed']);
+        echo json_encode(['error' => 'Login failed: ' . $e->getMessage()]);
     }
 }
 
@@ -171,6 +179,7 @@ function handleSignup($pdo, $input) {
         $_SESSION['user_id'] = $userId;
         $_SESSION['username'] = $username;
         $_SESSION['email'] = $email;
+        $_SESSION['full_name'] = $fullName;
         
         // Store session in database for tracking
         $sessionToken = bin2hex(random_bytes(32));

@@ -8,6 +8,15 @@
 
 // Start session first (before any output)
 if (session_status() === PHP_SESSION_NONE) {
+    // Configure session for AJAX requests with credentials
+    session_set_cookie_params([
+        'lifetime' => 0,  // Session cookie (expires when browser closes)
+        'path' => '/',
+        'domain' => '',   // Empty means current domain
+        'secure' => false,  // Set to true if using HTTPS
+        'httponly' => true, // Prevent JavaScript access for security
+        'samesite' => 'Lax'  // Allow cross-origin same-site requests
+    ]);
     session_start();
 }
 

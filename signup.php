@@ -274,38 +274,6 @@
             margin-top: 0.25rem;
         }
 
-        .terms {
-            display: flex;
-            align-items: flex-start;
-            gap: 0.75rem;
-            margin-bottom: 1.5rem;
-        }
-
-        .terms input {
-            width: 18px;
-            height: 18px;
-            accent-color: var(--primary);
-            cursor: pointer;
-            margin-top: 0.125rem;
-        }
-
-        .terms label {
-            font-size: 0.875rem;
-            color: var(--gray-600);
-            cursor: pointer;
-            line-height: 1.5;
-        }
-
-        .terms a {
-            color: var(--primary);
-            text-decoration: none;
-            font-weight: 500;
-        }
-
-        .terms a:hover {
-            text-decoration: underline;
-        }
-
         .btn {
             width: 100%;
             padding: 1rem;
@@ -514,7 +482,7 @@
                     <div class="form-group">
                         <label for="firstName">First Name</label>
                         <div class="input-wrapper">
-                            <input type="text" id="firstName" name="firstName" placeholder="John" required>
+                            <input type="text" id="firstName" name="firstName" placeholder="Name" required>
                             <i class="fas fa-user"></i>
                         </div>
                     </div>
@@ -522,7 +490,7 @@
                     <div class="form-group">
                         <label for="lastName">Last Name</label>
                         <div class="input-wrapper">
-                            <input type="text" id="lastName" name="lastName" placeholder="Doe" required>
+                            <input type="text" id="lastName" name="lastName" placeholder="Name" required>
                             <i class="fas fa-user"></i>
                         </div>
                     </div>
@@ -531,7 +499,7 @@
                 <div class="form-group">
                     <label for="email">Email Address</label>
                     <div class="input-wrapper">
-                        <input type="email" id="email" name="email" placeholder="john@example.com" required>
+                        <input type="email" id="email" name="email" placeholder="Enter your email" required>
                         <i class="fas fa-envelope"></i>
                     </div>
                 </div>
@@ -560,13 +528,6 @@
                             <i class="fas fa-eye" id="toggleIcon2"></i>
                         </button>
                     </div>
-                </div>
-
-                <div class="terms">
-                    <input type="checkbox" id="terms" required>
-                    <label for="terms">
-                        I agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>
-                    </label>
                 </div>
 
                 <button type="submit" class="btn btn-primary" id="submitBtn">
@@ -702,7 +663,6 @@
             const email = document.getElementById('email').value.trim();
             const password = document.getElementById('password').value;
             const confirmPassword = document.getElementById('confirmPassword').value;
-            const terms = document.getElementById('terms').checked;
             const submitBtn = document.getElementById('submitBtn');
 
             // Validation
@@ -716,11 +676,6 @@
                 return;
             }
 
-            if (!terms) {
-                showError('Please accept the terms and conditions');
-                return;
-            }
-
             // Disable button during request
             submitBtn.disabled = true;
             submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating Account...';
@@ -729,6 +684,7 @@
                 // Try database signup first
                 const response = await fetch('includes/auth_api.php?action=signup', {
                     method: 'POST',
+                    credentials: 'include',  // Include sessionid cookie
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         username: `${firstName.toLowerCase()}${lastName.toLowerCase()}${Date.now().toString().slice(-4)}`,
@@ -805,7 +761,9 @@
         // Check if already logged in
         document.addEventListener('DOMContentLoaded', async function() {
             try {
-                const response = await fetch('includes/auth_api.php?action=check');
+                const response = await fetch('includes/auth_api.php?action=check', {
+                    credentials: 'include'  // Include sessionid cookie
+                });
                 const data = await response.json();
                 if (data.success && data.loggedIn) {
                     window.location.href = 'index.php';

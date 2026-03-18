@@ -78,6 +78,21 @@ CREATE TABLE IF NOT EXISTS user_sessions (
     INDEX idx_expires (expires_at)
 ) ENGINE=InnoDB;
 
+-- Book reviews table
+CREATE TABLE IF NOT EXISTS book_reviews (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    book_id VARCHAR(100) NOT NULL,
+    rating INT NOT NULL CHECK (rating >= 1 AND rating <= 5),
+    review_text TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE KEY unique_user_book_review (user_id, book_id),
+    INDEX idx_user_id (user_id),
+    INDEX idx_book_id (book_id)
+) ENGINE=InnoDB;
+
 -- Insert a test user (password: test123)
 INSERT INTO users (username, email, password, full_name) VALUES 
 ('testuser', 'test@example.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Test User');

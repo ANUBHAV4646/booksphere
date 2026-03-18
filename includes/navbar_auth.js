@@ -5,11 +5,38 @@
 let isUserLoggedIn = false;
 let currentUser = null;
 
+// Get the correct path to auth_api.php
+function getAuthApiPath() {
+    // Check multiple possible paths
+    const possiblePaths = [
+        'includes/auth_api.php',
+        '../includes/auth_api.php',
+        '/booksphere/includes/auth_api.php'
+    ];
+    return possiblePaths[0]; // Start with the most common
+}
+
 // Check authentication and update navbar
 async function checkAuthAndUpdateNav() {
     try {
-        const response = await fetch('includes/auth_api.php?action=check');
+        const apiPath = getAuthApiPath();
+        const response = await fetch(apiPath + '?action=check', {
+            method: 'GET',
+            credentials: 'include',  // Include sessionid cookie
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
+        
+        if (!response.ok) {
+            console.log('Auth API response not ok:', response.status);
+            updateNavbar(false, null);
+            return false;
+        }
+        
         const data = await response.json();
+        console.log('Auth response:', data);
+        
         if (data.success && data.user) {
             isUserLoggedIn = true;
             currentUser = data.user;
@@ -18,7 +45,7 @@ async function checkAuthAndUpdateNav() {
             return true;
         }
     } catch (error) {
-        console.log('Auth check failed');
+        console.log('Auth check failed:', error);
     }
     isUserLoggedIn = false;
     currentUser = null;
@@ -30,7 +57,10 @@ async function checkAuthAndUpdateNav() {
 // Update navbar based on auth state
 function updateNavbar(loggedIn, user) {
     const navButtons = document.getElementById('navButtons');
-    if (!navButtons) return;
+    if (!navButtons) {
+        console.log('navButtons element not found');
+        return;
+    }
 
     if (loggedIn && user) {
         const displayName = user.full_name || user.username || 'User';
@@ -55,9 +85,16 @@ function updateNavbar(loggedIn, user) {
 // Logout function
 async function logout() {
     try {
-        await fetch('includes/auth_api.php?action=logout', { method: 'POST' });
+        const apiPath = getAuthApiPath();
+        await fetch(apiPath + '?action=logout', { 
+            method: 'POST',
+            credentials: 'include',  // Include sessionid cookie
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
     } catch (error) {
-        console.log('Logout error');
+        console.log('Logout error:', error);
     }
     isUserLoggedIn = false;
     currentUser = null;

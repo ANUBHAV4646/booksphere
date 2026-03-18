@@ -1,6 +1,39 @@
+<?php
+// Include db_config first - it handles session configuration
+require_once __DIR__ . '/includes/db_config.php';
+
+// Prevent caching
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Cache-Control: post-check=0, pre-check=0', false);
+header('Pragma: no-cache');
+
+// Debug: Check session and database connection
+$dbConnection = getDBConnection();
+if (!$dbConnection) {
+    die('<h1>Database Connection Failed</h1><p>Unable to connect to the database. Please contact the administrator.</p>');
+}
+
+// Check if user is logged in
+if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
+    header('Location: login.php');
+    exit();
+}
+
+// Get user data (we know they're logged in because PHP check passed)
+$user = getCurrentUser();
+if (!$user) {
+    // Session exists but user not found, clear session and redirect
+    session_destroy();
+    header('Location: login.php');
+    exit();
+}
+$userName = $user ? ($user['full_name'] ?: $user['username']) : 'User';
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <!-- Debug: Session user_id = <?php echo $_SESSION['user_id'] ?? 'NOT SET'; ?>, Session ID = <?php echo session_id(); ?> -->
+    <script>console.log('PHP Session user_id:', '<?php echo $_SESSION['user_id'] ?? "NOT SET"; ?>');</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Book Exchange - Book Sphere</title>
@@ -914,8 +947,19 @@
             <li><a href="wishlist.php">Wishlist</a></li>
         </ul>
         <div class="nav-buttons" id="navButtons">
-            <a href="login.php" class="btn btn-ghost">Login</a>
-            <a href="signup.php" class="btn btn-primary">Get Started</a>
+            <?php if (isset($_SESSION['user_id']) && !empty($_SESSION['user_id'])): ?>
+                <div class="user-menu" style="display: flex; align-items: center; gap: 1rem;">
+                    <span style="color: var(--primary); font-weight: 500;">
+                        <i class="fas fa-user-circle"></i> <?php echo htmlspecialchars($userName); ?>
+                    </span>
+                    <button onclick="logoutUser()" class="btn btn-ghost" style="padding: 0.5rem 1rem;">
+                        <i class="fas fa-sign-out-alt"></i> Logout
+                    </button>
+                </div>
+            <?php else: ?>
+                <a href="login.php" class="btn btn-ghost">Login</a>
+                <a href="signup.php" class="btn btn-primary">Get Started</a>
+            <?php endif; ?>
         </div>
         <button class="mobile-menu-btn" onclick="toggleMobileMenu()">
             <i class="fas fa-bars"></i>
@@ -999,15 +1043,15 @@
                             <div class="form-grid">
                                 <div class="form-group">
                                     <label for="bookTitle">Book Title *</label>
-                                    <input type="text" id="bookTitle" required placeholder="Enter book title">
+                                    <input type="text" id="bookTitle" name="bookTitle" required placeholder="Enter book title" autocomplete="off">
                                 </div>
                                 <div class="form-group">
                                     <label for="bookAuthor">Author *</label>
-                                    <input type="text" id="bookAuthor" required placeholder="Author name">
+                                    <input type="text" id="bookAuthor" name="bookAuthor" required placeholder="Author name" autocomplete="off">
                                 </div>
                                 <div class="form-group">
                                     <label for="bookCondition">Condition *</label>
-                                    <select id="bookCondition" required>
+                                    <select id="bookCondition" name="bookCondition" required autocomplete="off">
                                         <option value="">Select condition</option>
                                         <option value="excellent">Excellent - Like new</option>
                                         <option value="good">Good - Minor wear</option>
@@ -1016,7 +1060,7 @@
                                 </div>
                                 <div class="form-group">
                                     <label for="bookGenre">Genre</label>
-                                    <select id="bookGenre">
+                                    <select id="bookGenre" name="bookGenre" autocomplete="off">
                                         <option value="">Select genre</option>
                                         <option value="fiction">Fiction</option>
                                         <option value="non-fiction">Non-Fiction</option>
@@ -1030,23 +1074,23 @@
                                 </div>
                                 <div class="form-group">
                                     <label for="userName">Your Name *</label>
-                                    <input type="text" id="userName" required placeholder="Your name">
+                                    <input type="text" id="userName" name="userName" required placeholder="Your name" autocomplete="name">
                                 </div>
                                 <div class="form-group">
                                     <label for="userLocation">Location *</label>
-                                    <input type="text" id="userLocation" required placeholder="City, State">
+                                    <input type="text" id="userLocation" name="userLocation" required placeholder="City, State" autocomplete="address-level1">
                                 </div>
                                 <div class="form-group full-width">
                                     <label for="bookCover">Book Cover URL (optional)</label>
-                                    <input type="url" id="bookCover" placeholder="https://...">
+                                    <input type="url" id="bookCover" name="bookCover" placeholder="https://..." autocomplete="url">
                                 </div>
                                 <div class="form-group full-width">
                                     <label for="wantedBooks">What do you want in exchange?</label>
-                                    <textarea id="wantedBooks" placeholder="Describe what kinds of books you're looking for, or specific titles..."></textarea>
+                                    <textarea id="wantedBooks" name="wantedBooks" placeholder="Describe what kinds of books you're looking for, or specific titles..." autocomplete="off"></textarea>
                                 </div>
                                 <div class="form-group full-width">
                                     <label for="bookNotes">Additional Notes</label>
-                                    <textarea id="bookNotes" placeholder="Any other details about your book..."></textarea>
+                                    <textarea id="bookNotes" name="bookNotes" placeholder="Any other details about your book..." autocomplete="off"></textarea>
                                 </div>
                             </div>
                             <div class="form-actions">
@@ -1125,8 +1169,8 @@
                     <p style="color: var(--text-light); font-size: 0.9rem;" id="modalBookAuthor"></p>
                 </div>
                 <div class="form-group">
-                    <label>Your Message</label>
-                    <textarea id="requestMessage" style="width: 100%; padding: 0.9rem; border: 2px solid #e2e8f0; border-radius: 12px; font-family: inherit;" placeholder="Introduce yourself and mention what book you can offer in exchange..."></textarea>
+                    <label for="requestMessage">Your Message</label>
+                    <textarea id="requestMessage" name="requestMessage" style="width: 100%; padding: 0.9rem; border: 2px solid #e2e8f0; border-radius: 12px; font-family: inherit;" placeholder="Introduce yourself and mention what book you can offer in exchange..." autocomplete="off"></textarea>
                 </div>
             </div>
             <div class="modal-footer">
@@ -1146,6 +1190,67 @@
 
     <script>
         let currentRequestBook = null;
+
+        let isUserLoggedIn = false;
+        let currentUser = null;
+
+        // Check login status
+        async function checkLoginStatus() {
+            console.log('Checking login status...');
+            try {
+                const response = await fetch('includes/auth_api.php?action=check', {
+                    credentials: 'include'  // Include sessionid cookie
+                });
+                console.log('Auth API response status:', response.status);
+                const data = await response.json();
+                console.log('Auth API data:', data);
+                
+                if (data.success && data.user) {
+                    console.log('Login confirmed, updating navbar...');
+                    isUserLoggedIn = true;
+                    currentUser = data.user;
+                    // Update navbar
+                    const navButtons = document.getElementById('navButtons');
+                    if (navButtons) {
+                        const displayName = data.user.full_name || data.user.username || 'User';
+                        navButtons.innerHTML = `
+                            <div class="user-menu" style="display: flex; align-items: center; gap: 1rem;">
+                                <span style="color: var(--primary); font-weight: 500;">
+                                    <i class="fas fa-user-circle"></i> ${displayName}
+                                </span>
+                                <button onclick="logoutUser()" class="btn btn-ghost" style="padding: 0.5rem 1rem;">
+                                    <i class="fas fa-sign-out-alt"></i> Logout
+                                </button>
+                            </div>
+                        `;
+                    }
+                    return true;
+                } else {
+                    console.log('Not logged in or no user data');
+                    isUserLoggedIn = false;
+                    currentUser = null;
+                    return false;
+                }
+            } catch (error) {
+                console.error('Auth check error:', error);
+                isUserLoggedIn = false;
+                currentUser = null;
+                return false;
+            }
+        }
+        
+        // Logout function
+        async function logoutUser() {
+            try {
+                await fetch('includes/auth_api.php?action=logout', {
+                    method: 'POST',
+                    credentials: 'include'
+                });
+            } catch (error) {
+                console.log('Logout error');
+            }
+            window.location.href = 'index.php';
+        }
 
         // Mobile Menu Toggle
         function toggleMobileMenu() {
@@ -1189,29 +1294,6 @@
             }
         }
 
-        let isUserLoggedIn = false;
-        let currentUser = null;
-
-        // Check login status
-        async function checkAuth() {
-            try {
-                const response = await fetch('includes/auth_api.php?action=check');
-                const data = await response.json();
-                if (data.success && data.user) {
-                    isUserLoggedIn = true;
-                    currentUser = data.user;
-                    console.log('✅ User logged in:', currentUser.username);
-                    return true;
-                }
-            } catch (error) {
-                console.log('Auth check failed');
-            }
-            isUserLoggedIn = false;
-            currentUser = null;
-            console.log('❌ User not logged in');
-            return false;
-        }
-
         // Get listings from localStorage (fallback)
         function getLocalListings() {
             return JSON.parse(localStorage.getItem('bookExchangeListings') || '[]');
@@ -1225,12 +1307,14 @@
         // Get listings - from database if available, else localStorage
         async function getListings() {
             try {
-                const response = await fetch('includes/exchange_api.php');
+                const response = await fetch('includes/exchange_api.php', {
+                    credentials: 'include'  // Include sessionid cookie
+                });
                 const data = await response.json();
                 if (data.success && data.listings && data.listings.length > 0) {
                     // Transform database format to local format
                     return data.listings.map(l => ({
-                        id: l.id,
+                        id: String(l.id),  // Ensure ID is a string
                         title: l.book_title,
                         author: l.book_author,
                         condition: l.book_condition,
@@ -1262,27 +1346,28 @@
 
         // Get my listings from database or localStorage
         async function getMyListings() {
-            if (isUserLoggedIn) {
-                try {
-                    const response = await fetch('includes/exchange_api.php?action=my');
-                    const data = await response.json();
-                    if (data.success && data.listings) {
-                        return data.listings.map(l => ({
-                            id: l.id,
-                            title: l.book_title,
-                            author: l.book_author,
-                            condition: l.book_condition,
-                            cover: l.book_image,
-                            userName: currentUser?.full_name || currentUser?.username || 'You',
-                            userLocation: l.location,
-                            notes: l.description,
-                            status: l.status,
-                            createdAt: l.created_at
-                        }));
-                    }
-                } catch (error) {
-                    console.log('Using localStorage for my listings');
+            try {
+                const response = await fetch('includes/exchange_api.php?action=my', {
+                    credentials: 'include'  // Include sessionid cookie
+                });
+                const data = await response.json();
+                if (data.success && data.listings) {
+                    console.log('✅ Loaded my listings from database:', data.listings.length, 'items');
+                    return data.listings.map(l => ({
+                        id: String(l.id),  // Ensure ID is a string
+                        title: l.book_title,
+                        author: l.book_author,
+                        condition: l.book_condition,
+                        cover: l.book_image,
+                        userName: currentUser?.full_name || currentUser?.username || 'You',
+                        userLocation: l.location,
+                        notes: l.description,
+                        status: l.status,
+                        createdAt: l.created_at
+                    }));
                 }
+            } catch (error) {
+                console.log('❌ Database error, using localStorage:', error);
             }
             return getLocalMyListings();
         }
@@ -1336,6 +1421,7 @@
             }[listing.condition] || 'Good';
 
             const initials = listing.userName.split(' ').map(n => n[0]).join('').toUpperCase();
+            const escapedId = typeof listing.id === 'string' ? listing.id.replace(/'/g, "\\'") : listing.id;
 
             return `
                 <div class="exchange-card">
@@ -1373,14 +1459,14 @@
                     </div>
                     <div class="exchange-card-footer">
                         ${showDelete ? `
-                            <button class="btn btn-outline" onclick="deleteListing('${listing.id}')" style="color: #ef4444; border-color: #ef4444;">
+                            <button class="btn btn-outline" onclick="deleteListing('${escapedId}')" style="color: #ef4444; border-color: #ef4444;">
                                 <i class="fas fa-trash"></i> Remove
                             </button>
                         ` : `
-                            <button class="btn btn-outline" onclick="viewDetails('${listing.id}')">
+                            <button class="btn btn-outline" onclick="viewDetails('${escapedId}')">
                                 <i class="fas fa-eye"></i> Details
                             </button>
-                            <button class="btn btn-primary" onclick="openRequestModal('${listing.id}')">
+                            <button class="btn btn-primary" onclick="openRequestModal('${escapedId}')">
                                 <i class="fas fa-exchange-alt"></i> Request
                             </button>
                         `}
@@ -1486,6 +1572,7 @@
                 try {
                     const response = await fetch('includes/exchange_api.php', {
                         method: 'POST',
+                        credentials: 'include',  // Include sessionid cookie
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             book_title: listingData.title,
@@ -1547,7 +1634,8 @@
                 // Delete from database
                 try {
                     const response = await fetch(`includes/exchange_api.php?id=${id}`, {
-                        method: 'DELETE'
+                        method: 'DELETE',
+                        credentials: 'include'  // Include sessionid cookie
                     });
                     const data = await response.json();
                     if (!data.success) {
@@ -1575,16 +1663,45 @@
 
         // Open request modal
         async function openRequestModal(listingId) {
-            const listings = await getListings();
-            const listing = listings.find(l => l.id === listingId);
-            
-            if (!listing) return;
+            try {
+                console.log('Opening request modal for listing:', listingId, 'Type:', typeof listingId);
+                const listings = await getListings();
+                console.log('Listings loaded:', listings.length);
+                if (listings.length > 0) {
+                    console.log('First listing ID:', listings[0].id, 'Type:', typeof listings[0].id);
+                }
+                
+                // Convert both to string for consistent comparison
+                const listing = listings.find(l => String(l.id) === String(listingId));
+                
+                if (!listing) {
+                    console.error('Listing not found. Searched for ID:', listingId);
+                    console.log('Available IDs:', listings.map(l => ({ id: l.id, type: typeof l.id })));
+                    alert('Book not found. Please refresh and try again.');
+                    return;
+                }
 
-            currentRequestBook = listing;
-            document.getElementById('modalBookTitle').textContent = listing.title;
-            document.getElementById('modalBookAuthor').textContent = `by ${listing.author}`;
-            document.getElementById('requestMessage').value = '';
-            document.getElementById('requestModal').classList.add('active');
+                currentRequestBook = listing;
+                const titleEl = document.getElementById('modalBookTitle');
+                const authorEl = document.getElementById('modalBookAuthor');
+                const messageEl = document.getElementById('requestMessage');
+                const modalEl = document.getElementById('requestModal');
+                
+                if (!titleEl || !authorEl || !messageEl || !modalEl) {
+                    console.error('Modal elements not found');
+                    alert('Modal elements not found. Please refresh the page.');
+                    return;
+                }
+                
+                titleEl.textContent = listing.title;
+                authorEl.textContent = `by ${listing.author}`;
+                messageEl.value = '';
+                modalEl.classList.add('active');
+                console.log('Modal opened successfully for:', listing.title);
+            } catch (error) {
+                console.error('Error opening modal:', error);
+                alert('Error: ' + error.message);
+            }
         }
 
         // Close modal
@@ -1621,19 +1738,33 @@
 
         // View details (placeholder)
         async function viewDetails(listingId) {
-            const listings = await getListings();
-            const listing = listings.find(l => l.id === listingId);
-            
-            if (!listing) return;
+            try {
+                console.log('Viewing details for listing:', listingId, 'Type:', typeof listingId);
+                const listings = await getListings();
+                console.log('Listings loaded:', listings.length);
+                
+                // Convert both to string for consistent comparison
+                const listing = listings.find(l => String(l.id) === String(listingId));
+                
+                if (!listing) {
+                    console.error('Listing not found. Searched for ID:', listingId);
+                    console.log('Available IDs:', listings.map(l => ({ id: l.id, type: typeof l.id })));
+                    alert('Book not found. Please refresh and try again.');
+                    return;
+                }
 
-            let details = `📚 ${listing.title}\n`;
-            details += `✍️ by ${listing.author}\n`;
-            details += `📍 Location: ${listing.userLocation}\n`;
-            details += `⭐ Condition: ${listing.condition}\n`;
-            if (listing.notes) details += `📝 Notes: ${listing.notes}\n`;
-            if (listing.wantedBooks) details += `🔄 Looking for: ${listing.wantedBooks}`;
+                let details = `📚 ${listing.title}\n`;
+                details += `✍️ by ${listing.author}\n`;
+                details += `📍 Location: ${listing.userLocation}\n`;
+                details += `⭐ Condition: ${listing.condition}\n`;
+                if (listing.notes) details += `📝 Notes: ${listing.notes}\n`;
+                if (listing.wantedBooks) details += `🔄 Looking for: ${listing.wantedBooks}`;
 
-            alert(details);
+                alert(details);
+            } catch (error) {
+                console.error('Error viewing details:', error);
+                alert('Error: ' + error.message);
+            }
         }
 
         // Update stats (real data only)
@@ -1659,19 +1790,27 @@
         }
 
         // Initialize
-        document.addEventListener('DOMContentLoaded', async () => {
-            await checkAuth();
+        async function init() {
+            // Check login status first
+            await checkLoginStatus();
+            console.log('User logged in:', isUserLoggedIn);
+            
             await loadExchangeListings();
             await updateStats();
-        });
-
-        // Close modal on outside click
-        document.getElementById('requestModal').addEventListener('click', (e) => {
-            if (e.target.classList.contains('modal-overlay')) {
-                closeModal();
+            
+            // Close modal on outside click
+            const requestModal = document.getElementById('requestModal');
+            if (requestModal) {
+                requestModal.addEventListener('click', (e) => {
+                    if (e.target.classList.contains('modal-overlay')) {
+                        closeModal();
+                    }
+                });
             }
-        });
+        }
+
+        // Start
+        document.addEventListener('DOMContentLoaded', init);
     </script>
-    <script src="includes/navbar_auth.js"></script>
 </body>
 </html>

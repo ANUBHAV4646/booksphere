@@ -1,6 +1,39 @@
+<?php
+// Include db_config first - it handles session configuration
+require_once __DIR__ . '/includes/db_config.php';
+
+// Prevent caching
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Cache-Control: post-check=0, pre-check=0', false);
+header('Pragma: no-cache');
+
+// Debug: Check session and database connection
+$dbConnection = getDBConnection();
+if (!$dbConnection) {
+    die('<h1>Database Connection Failed</h1><p>Unable to connect to the database. Please contact the administrator.</p>');
+}
+
+// Check if user is logged in
+if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
+    header('Location: login.php');
+    exit();
+}
+
+// Get user data (we know they're logged in because PHP check passed)
+$user = getCurrentUser();
+if (!$user) {
+    // Session exists but user not found, clear session and redirect
+    session_destroy();
+    header('Location: login.php');
+    exit();
+}
+$userName = $user ? ($user['full_name'] ?: $user['username']) : 'User';
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <!-- Debug: Session user_id = <?php echo $_SESSION['user_id'] ?? 'NOT SET'; ?>, Session ID = <?php echo session_id(); ?> -->
+    <script>console.log('PHP Session user_id:', '<?php echo $_SESSION['user_id'] ?? "NOT SET"; ?>');</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Wishlist - Book Sphere</title>
@@ -617,8 +650,19 @@
             <li><a href="wishlist.php" style="color: var(--primary);">Wishlist</a></li>
         </ul>
         <div class="nav-buttons" id="navButtons">
-            <a href="login.php" class="btn btn-ghost">Login</a>
-            <a href="signup.php" class="btn btn-primary">Get Started</a>
+            <?php if (isset($_SESSION['user_id']) && !empty($_SESSION['user_id'])): ?>
+                <div class="user-menu" style="display: flex; align-items: center; gap: 1rem;">
+                    <span style="color: var(--primary); font-weight: 500;">
+                        <i class="fas fa-user-circle"></i> <?php echo htmlspecialchars($userName); ?>
+                    </span>
+                    <button onclick="logoutUser()" class="btn btn-ghost" style="padding: 0.5rem 1rem;">
+                        <i class="fas fa-sign-out-alt"></i> Logout
+                    </button>
+                </div>
+            <?php else: ?>
+                <a href="login.php" class="btn btn-ghost">Login</a>
+                <a href="signup.php" class="btn btn-primary">Get Started</a>
+            <?php endif; ?>
         </div>
         <button class="mobile-menu-btn" onclick="toggleMobileMenu()">
             <i class="fas fa-bars"></i>
@@ -673,10 +717,50 @@
     </footer>
 
     <script>
-        // Auth state
         let isUserLoggedIn = false;
-        let currentUser = null;
 
+        // Check login status
+        async function checkLoginStatus() {
+            console.log('Checking login status...');
+            try {
+                const response = await fetch('includes/auth_api.php?action=check', {
+                    credentials: 'include'  // Include sessionid cookie
+                });
+                console.log('Auth API response status:', response.status);
+                const data = await response.json();
+                console.log('Auth API data:', data);
+                
+                if (data.success && data.user) {
+                    console.log('Login confirmed, updating navbar...');
+                    isUserLoggedIn = true;
+                    // Update navbar
+                    const navButtons = document.getElementById('navButtons');
+                    if (navButtons) {
+                        const displayName = data.user.full_name || data.user.username || 'User';
+                        navButtons.innerHTML = `
+                            <div class="user-menu" style="display: flex; align-items: center; gap: 1rem;">
+                                <span style="color: var(--primary); font-weight: 500;">
+                                    <i class="fas fa-user-circle"></i> ${displayName}
+                                </span>
+                                <button onclick="logoutUser()" class="btn btn-ghost" style="padding: 0.5rem 1rem;">
+                                    <i class="fas fa-sign-out-alt"></i> Logout
+                                </button>
+                            </div>
+                        `;
+                    }
+                    return true;
+                } else {
+                    console.log('Not logged in or no user data');
+                    isUserLoggedIn = false;
+                    return false;
+                }
+            } catch (error) {
+                console.error('Auth check error:', error);
+                isUserLoggedIn = false;
+                return false;
+            }
+        }
+        
         // Mobile Menu Toggle
         function toggleMobileMenu() {
             const navLinks = document.querySelector('.nav-links');
@@ -693,22 +777,17 @@
             }
         });
 
-        // Check authentication
-        async function checkAuth() {
+        // Logout function
+        async function logoutUser() {
             try {
-                const response = await fetch('includes/auth_api.php?action=check');
-                const data = await response.json();
-                if (data.success && data.user) {
-                    isUserLoggedIn = true;
-                    currentUser = data.user;
-                    return true;
-                }
+                await fetch('includes/auth_api.php?action=logout', {
+                    method: 'POST',
+                    credentials: 'include'
+                });
             } catch (error) {
-                console.log('Auth check failed');
+                console.log('Logout error');
             }
-            isUserLoggedIn = false;
-            currentUser = null;
-            return false;
+            window.location.href = 'index.php';
         }
 
         // Get wishlist from localStorage (fallback)
@@ -723,23 +802,24 @@
 
         // Get wishlist from database or localStorage
         async function getWishlist() {
-            if (isUserLoggedIn) {
-                try {
-                    const response = await fetch('includes/wishlist_api.php');
-                    const data = await response.json();
-                    if (data.success && data.wishlist) {
-                        return data.wishlist.map(item => ({
-                            id: item.book_id,
-                            title: item.book_title,
-                            authors: item.book_author,
-                            thumbnail: item.book_image,
-                            rating: parseFloat(item.book_rating) || 0,
-                            addedAt: item.added_at
-                        }));
-                    }
-                } catch (error) {
-                    console.log('Using localStorage for wishlist');
+            try {
+                const response = await fetch('includes/wishlist_api.php', {
+                    credentials: 'include'  // Include sessionid cookie
+                });
+                const data = await response.json();
+                if (data.success && data.wishlist) {
+                    console.log('✅ Loaded wishlist from database:', data.wishlist.length, 'items');
+                    return data.wishlist.map(item => ({
+                        id: item.book_id,
+                        title: item.book_title,
+                        authors: item.book_author,
+                        thumbnail: item.book_thumbnail,
+                        rating: parseFloat(item.book_rating) || 0,
+                        addedAt: item.added_at
+                    }));
                 }
+            } catch (error) {
+                console.log('❌ Database error, using localStorage:', error);
             }
             return getLocalWishlist();
         }
@@ -831,7 +911,8 @@
             if (isUserLoggedIn) {
                 try {
                     const response = await fetch(`includes/wishlist_api.php?book_id=${bookId}`, {
-                        method: 'DELETE'
+                        method: 'DELETE',
+                        credentials: 'include'  // Include sessionid cookie
                     });
                     const data = await response.json();
                     if (!data.success) {
@@ -867,7 +948,8 @@
             if (isUserLoggedIn) {
                 try {
                     const response = await fetch('includes/wishlist_api.php?action=clear', {
-                        method: 'DELETE'
+                        method: 'DELETE',
+                        credentials: 'include'  // Include sessionid cookie
                     });
                     const data = await response.json();
                     if (!data.success) {
@@ -933,11 +1015,16 @@
         }
 
         // Initialize
-        document.addEventListener('DOMContentLoaded', async () => {
-            await checkAuth();
+        async function init() {
+            // Check login status first
+            await checkLoginStatus();
+            console.log('User logged in:', isUserLoggedIn);
+            
             await loadWishlist();
-        });
+        }
+
+        // Start
+        document.addEventListener('DOMContentLoaded', init);
     </script>
-    <script src="includes/navbar_auth.js"></script>
 </body>
 </html>

@@ -243,19 +243,6 @@
             color: var(--gray-600);
         }
 
-        .forgot-password {
-            font-size: 0.875rem;
-            color: var(--primary);
-            text-decoration: none;
-            font-weight: 500;
-            transition: color 0.3s;
-        }
-
-        .forgot-password:hover {
-            color: var(--primary-dark);
-            text-decoration: underline;
-        }
-
         .btn {
             width: 100%;
             padding: 1rem;
@@ -476,7 +463,6 @@
                         <input type="checkbox" id="remember">
                         <span>Remember me</span>
                     </label>
-                    <a href="#" class="forgot-password">Forgot Password?</a>
                 </div>
 
                 <button type="submit" class="btn btn-primary">
@@ -550,6 +536,7 @@
                 // Try database login first
                 const response = await fetch('includes/auth_api.php?action=login', {
                     method: 'POST',
+                    credentials: 'include',  // Include sessionid cookie
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email, password })
                 });
@@ -618,7 +605,9 @@
 
             // Check if already logged in via database session
             try {
-                const response = await fetch('includes/auth_api.php?action=check');
+                const response = await fetch('includes/auth_api.php?action=check', {
+                    credentials: 'include'  // Include sessionid cookie
+                });
                 const data = await response.json();
                 if (data.success && data.loggedIn) {
                     window.location.href = 'index.php';
